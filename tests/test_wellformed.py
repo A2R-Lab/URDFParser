@@ -104,3 +104,13 @@ def test_fixture_with_double_hyphens_still_loads():
 def test_comment_that_can_hide_elements_is_refused(tmp_path, extra):
     with pytest.raises(URDFParseError, match="'--' inside the comment that starts on line 46,"):
         _parse(tmp_path, _with(extra))
+
+
+def test_well_formed_file_that_the_reader_cuts_is_refused(tmp_path):
+    """libxml2 stops at a name of more than 50000 characters: 3 of the 7 joints
+    arrived and the arm was accepted."""
+    fifth = [m.start() for m in re.finditer("<joint", IIWA14)][4]
+    text = IIWA14[:fifth] + "<" + "n" * 60000 + "/>" + IIWA14[fifth:]
+    assert is_well_formed(text)
+    with pytest.raises(URDFParseError, match="was read incompletely: [0-9]+ of the [0-9]+ elements"):
+        _parse(tmp_path, text)

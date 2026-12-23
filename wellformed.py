@@ -15,7 +15,8 @@ _BLANK_BEFORE_DECLARATION = re.compile(r"\ufeff?[ \t\r\n]+(?=<\?xml\s)")
 
 
 def check_well_formed(text, filename):
-    """Raise URDFParseError with the line and column of the first XML error.
+    """Raise URDFParseError with the line and column of the first XML error, or
+    return the number of elements inside the first <robot>.
 
     Three deviations are accepted, because files in use have them and no element
     can be lost through them:
@@ -28,15 +29,14 @@ def check_well_formed(text, filename):
       the end of the next comment. So is one that ends in "--->".
     """
     try:
-        _read(text)
-        return
+        return _read(text)
     except _Broken:
         pass
     blank = _BLANK_BEFORE_DECLARATION.match(text)
     skipped = blank.group(0) if blank else ""
     body = _COMMENT.sub(_without_double_hyphens, text[len(skipped):])
     try:
-        _read(body)
+        return _read(body)
     except _Broken as broken:
         line, column, reason = broken.line, broken.column, broken.reason
         comment = _comment_at(body, line, column)
@@ -75,8 +75,25 @@ def _read(text):
     # A parser made without a namespace separator does not look at prefixes.
     parser = expat.ParserCreate()
     still_open = []  # (tag, line) of every element not closed yet
-    parser.StartElementHandler = lambda tag, _: still_open.append((tag, parser.CurrentLineNumber))
-    parser.EndElementHandler = lambda _: still_open.pop()
+    robot = None     # depth of the first <robot>
+    inside = 0
+    finished = False
+
+    def start(tag, _):
+        nonlocal robot, inside
+        if robot is None and tag == "robot":
+            robot = len(still_open)
+        elif robot is not None and not finished:
+            inside += 1
+        still_open.append((tag, parser.CurrentLineNumber))
+
+    def end(_):
+        nonlocal finished
+        still_open.pop()
+        finished = finished or len(still_open) == robot
+
+    parser.StartElementHandler = start
+    parser.EndElementHandler = end
     try:
         parser.Parse(text, True)
     except expat.ExpatError as exc:
@@ -89,3 +106,4 @@ def _read(text):
             tag, line = still_open[-1]
             reason += f", inside the <{tag}> that starts on line {line}"
         raise _Broken(exc.lineno, exc.offset + 1, reason) from exc
+    return inside
