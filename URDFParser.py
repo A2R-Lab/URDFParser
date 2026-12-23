@@ -75,6 +75,7 @@ class URDFParser:
             self.check_link_names()
             self.check_joint_links()
             self.check_loops()
+            self.check_root()
             # collect links
             self.parse_links()
             # collect joints
@@ -161,6 +162,19 @@ class URDFParser:
                 raise ValueError("joints " + ", ".join(f"'{name}'" for name in joints) +
                                  f" form a closed loop through link '{link}'; kinematic loops "
                                  "are not supported")
+
+    def check_root(self):
+        links = self._declared_links()
+        if not links:
+            raise ValueError("the robot declares no <link>")
+        children = {child for _, _, child in self._declared_joints()}
+        roots = [link for link in links if link not in children]
+        if len(roots) > 1:
+            named = ", ".join(f"'{link}'" for link in roots[:6])
+            if len(roots) > 6:
+                named += f" and {len(roots) - 6} more"
+            raise ValueError(f"no joint has {named} as its child link, but a robot has exactly one root link; "
+                             "connect the others with a fixed joint or remove them")
 
     def parse_links(self):
         lid = 0

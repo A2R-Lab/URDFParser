@@ -81,3 +81,22 @@ def test_loop_below_a_link_is_named_without_the_links_that_hang_from_it(tmp_path
 def test_joint_from_a_link_to_itself(tmp_path):
     refused(tmp_path, "joints 'j2' form a closed loop through link 'l2'",
             *ARM, joint("j2", "l2", "l2"))
+
+
+def test_two_roots(tmp_path):
+    refused(tmp_path, "no joint has 'base', 'l2' as its child link", *ARM)
+
+
+def test_long_list_of_roots_is_cut(tmp_path):
+    refused(tmp_path, "no joint has 'k0', 'k1', 'k2', 'k3', 'k4', 'k5' and 3 more as its child",
+            *(link(f"k{n}") for n in range(9)))
+
+
+def test_joint_written_inside_a_link_leaves_its_child_as_a_second_root(tmp_path):
+    nested = link("l1").replace("</link>", joint("j2", "l1", "l2") + "</link>")
+    refused(tmp_path, "no joint has 'base', 'l2' as its child link",
+            link("base"), nested, link("l2"), joint("j1", "base", "l1"))
+
+
+def test_no_links(tmp_path):
+    refused(tmp_path, "the robot declares no <link>")
