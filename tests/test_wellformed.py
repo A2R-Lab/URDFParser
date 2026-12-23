@@ -109,10 +109,9 @@ def test_comment_that_can_hide_elements_is_refused(tmp_path, extra):
 def test_well_formed_file_that_the_reader_cuts_is_refused(tmp_path):
     """libxml2 stops at a name of more than 50000 characters: 3 of the 7 joints
     arrived and the arm was accepted."""
-    fifth = [m.start() for m in re.finditer("<joint", IIWA14)][4]
-    text = IIWA14[:fifth] + "<" + "n" * 60000 + "/>" + IIWA14[fifth:]
+    text = _before_the_fifth_joint("<" + "n" * 60000 + "/>")
     assert is_well_formed(text)
-    with pytest.raises(URDFParseError, match="was read incompletely: [0-9]+ of the [0-9]+ elements"):
+    with pytest.raises(URDFParseError, match="was not read as it is written, from the <nnn"):
         _parse(tmp_path, text)
 
 
@@ -120,3 +119,30 @@ def test_root_written_with_a_declared_prefix_loads(tmp_path):
     text = IIWA14.replace("<robot ", '<u:robot xmlns:u="http://u" ').replace("</robot>", "</u:robot>")
     assert is_well_formed(text)
     assert _joints(_parse(tmp_path, text)) == _joints(_parse(tmp_path, IIWA14))
+
+
+def _before_the_fifth_joint(extra):
+    fifth = [m.start() for m in re.finditer("<joint", IIWA14)][4]
+    return IIWA14[:fifth] + extra + IIWA14[fifth:]
+
+
+@pytest.mark.parametrize("extra", [
+    pytest.param("<gazebo " + "a" * 60000 + '="1"/>', id="attribute name"),
+    pytest.param("<gazebo " + "a" * 60000 + '="1"><x/></gazebo>', id="attribute name with content"),
+    pytest.param("<gazebo note='" + "a" * 11_000_000 + "'/>", id="attribute value"),
+    pytest.param("<!--" + "a" * 11_000_000 + "-->", id="comment"),
+])
+def test_other_places_where_the_reader_loses_the_order_of_the_file(tmp_path, extra):
+    """Past a long attribute name every element arrives, but inside that one: 3 joints."""
+    text = _before_the_fifth_joint(extra)
+    assert is_well_formed(text)
+    with pytest.raises(URDFParseError, match="was not read as it is written, from the <"):
+        _parse(tmp_path, text)
+
+
+def test_attribute_replaced_by_one_with_an_undeclared_prefix(tmp_path):
+    """The reader drops the prefix and the second value wins: the joint moved to another link."""
+    text = IIWA14.replace('<parent link="iiwa_link_5"/>', '<parent link="iiwa_link_5" p:link="iiwa_link_1"/>')
+    assert text != IIWA14 and is_well_formed(text)
+    with pytest.raises(URDFParseError, match="was not read as it is written, from the <parent> on line"):
+        _parse(tmp_path, text)

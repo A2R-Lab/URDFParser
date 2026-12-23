@@ -7,7 +7,7 @@ from .Robot import Robot
 from .Link import Link
 from .Joint import Joint, Fixed_Joint
 from .errors import MimicResolutionError, URDFParseError
-from .wellformed import check_well_formed
+from .wellformed import check_complete, check_well_formed
 
 class URDFParser:
     def __init__(self):
@@ -55,17 +55,12 @@ class URDFParser:
             with open(filename, "r") as urdf_file:
                 text = urdf_file.read()
             # BeautifulSoup repairs broken XML and may drop joints doing it
-            declared = check_well_formed(text, filename)
+            elements = check_well_formed(text, filename)
             document = BeautifulSoup(text, "xml")
             self.soup = document.find("robot")
             if self.soup is None:
                 raise URDFParseError(f"URDF '{filename}' has no <robot> element")
-            kept = len(document.find_all(True))
-            if kept != declared:
-                # libxml2 drops the rest of a file at a very long name, attribute or comment
-                raise URDFParseError(
-                    f"URDF '{filename}' was read incompletely: {kept} of the {declared} elements "
-                    "arrived. Look for a name, attribute or comment of extreme length.")
+            check_complete(elements, document, filename)
             # set up the robot object
             self.robot = Robot(
                 self.soup["name"],
