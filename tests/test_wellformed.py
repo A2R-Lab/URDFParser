@@ -12,9 +12,10 @@ import warnings
 from pathlib import Path
 
 import pytest
+from bs4 import BeautifulSoup
 
 from URDFParser import URDFParseError, URDFParser
-from URDFParser.wellformed import check_well_formed
+from URDFParser.wellformed import check_complete, check_well_formed
 
 from .xml_edits import broken_edits, is_well_formed
 
@@ -166,3 +167,18 @@ def test_double_hyphen_in_a_comment_after_cdata_is_still_accepted(tmp_path):
 def test_message_for_a_comment_that_ends_in_three_hyphens():
     with pytest.raises(URDFParseError, match="the comment that starts on line 46 ends in '--->'; write ' -->'"):
         check_well_formed(_with("<!-- shoulder --->"), "m.urdf")
+
+
+@pytest.mark.parametrize("kept, line", [
+    pytest.param('<a><b n="1"><c/></b></a>', 3, id="nested"),
+    pytest.param('<a><b n="1"/></a>', 3, id="dropped"),
+    pytest.param('<a><b n="1"/><d/></a>', 3, id="renamed"),
+    pytest.param('<a><b n="2"/><c/></a>', 2, id="other value"),
+    pytest.param("<a><b/><c/></a>", 2, id="attribute dropped"),
+    pytest.param('<a><b n="1"/><c/><c/></a>', 3, id="added"),
+])
+def test_each_kind_of_difference_is_noticed(kept, line):
+    written = check_well_formed('<a>\n<b n="1"/>\n<c/></a>', "m.urdf")
+    check_complete(written, BeautifulSoup('<a><b n="1"/><c/></a>', "xml"), "m.urdf")
+    with pytest.raises(URDFParseError, match=f"on line {line} on"):
+        check_complete(written, BeautifulSoup(kept, "xml"), "m.urdf")
