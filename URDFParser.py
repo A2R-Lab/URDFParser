@@ -265,7 +265,7 @@ class URDFParser:
                 if raw_joint["type"] in ("revolute", "continuous", "prismatic", "helical", "screw"):
                     raise ValueError(
                         f"joint '{raw_joint['name']}' ({raw_joint['type']}) has no <axis xyz=\"...\"/>; "
-                        "write the axis out (the URDF default is xyz=\"1 0 0\")")
+                        "the URDF default of 1 0 0 is not applied, write the axis explicitly")
                 curr_joint.set_type(raw_joint["type"])
             else:
                 # HELICAL/SCREW (extension): URDF has no native helical type, so

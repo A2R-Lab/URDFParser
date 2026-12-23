@@ -105,10 +105,13 @@ def test_no_links(tmp_path):
 @pytest.mark.parametrize("axis", ["", "<axis/>"])
 @pytest.mark.parametrize("jtype", ["revolute", "continuous", "prismatic", "helical", "screw"])
 def test_moving_joint_without_an_axis(tmp_path, jtype, axis):
-    refused(tmp_path, f"joint 'j2' ({jtype}) has no <axis xyz=\"...\"/>",
+    refused(tmp_path, f"joint 'j2' ({jtype}) has no <axis xyz=\"...\"/>; the URDF default "
+            "of 1 0 0 is not applied, write the axis explicitly",
             *ARM, joint("j2", "l1", "l2", jtype, axis))
 
 
-@pytest.mark.parametrize("jtype", ["fixed", "spherical", "planar", "translation"])
-def test_joint_that_needs_no_axis_loads_without_one(tmp_path, jtype):
-    assert parse(tmp_path, *ARM, joint("j2", "l1", "l2", jtype, ""))
+# A planar joint reads its normal from <axis>, so only a missing one is left to its default (+Z).
+@pytest.mark.parametrize("jtype, axis", [("planar", "")] + [
+    (jtype, axis) for jtype in ("fixed", "floating", "spherical", "translation") for axis in ("", "<axis/>")])
+def test_joint_that_needs_no_axis_loads_without_one(tmp_path, jtype, axis):
+    assert parse(tmp_path, *ARM, joint("j2", "l1", "l2", jtype, axis))
