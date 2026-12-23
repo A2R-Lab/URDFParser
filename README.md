@@ -98,6 +98,15 @@ comments there. CI (`.github/workflows/ci.yml`) runs exactly this shape.
 * Parse failures raise `URDFParseError`, including missing files, malformed
   model fields, and invalid options. They no longer silently return `None`.
   Wrapped failures preserve the original exception as `__cause__`.
+* A file that is not well-formed XML is refused with its line and column. The
+  XML reader underneath repairs broken files, and earlier versions could return
+  a robot with fewer joints for a file that was cut short. Three deviations are
+  accepted because nothing can be lost through them: a prefix without an
+  `xmlns` declaration (`<sensor:camera>`), blank space before `<?xml ...?>`,
+  and `--` inside a comment.
+* The links must form one tree. A joint that names an undeclared link, a link
+  name used twice, a kinematic loop, a second root link and a moving joint
+  without `<axis>` are refused by name.
 * Typed exceptions live in `errors.py`: `URDFParseError`,
   `UnsupportedJointTypeError`, `MimicResolutionError` (chained mimics are
   flattened at resolve time; cycles raise).
