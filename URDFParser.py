@@ -56,15 +56,16 @@ class URDFParser:
                 text = urdf_file.read()
             # BeautifulSoup repairs broken XML and may drop joints doing it
             declared = check_well_formed(text, filename)
-            self.soup = BeautifulSoup(text, "xml").find("robot")
+            document = BeautifulSoup(text, "xml")
+            self.soup = document.find("robot")
             if self.soup is None:
                 raise URDFParseError(f"URDF '{filename}' has no <robot> element")
-            kept = len(self.soup.find_all(True))
+            kept = len(document.find_all(True))
             if kept != declared:
                 # libxml2 drops the rest of a file at a very long name, attribute or comment
                 raise URDFParseError(
                     f"URDF '{filename}' was read incompletely: {kept} of the {declared} elements "
-                    "inside <robot> arrived. Look for a name, attribute or comment of extreme length.")
+                    "arrived. Look for a name, attribute or comment of extreme length.")
             # set up the robot object
             self.robot = Robot(
                 self.soup["name"],

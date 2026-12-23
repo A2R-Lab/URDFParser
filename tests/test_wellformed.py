@@ -114,3 +114,9 @@ def test_well_formed_file_that_the_reader_cuts_is_refused(tmp_path):
     assert is_well_formed(text)
     with pytest.raises(URDFParseError, match="was read incompletely: [0-9]+ of the [0-9]+ elements"):
         _parse(tmp_path, text)
+
+
+def test_root_written_with_a_declared_prefix_loads(tmp_path):
+    text = IIWA14.replace("<robot ", '<u:robot xmlns:u="http://u" ').replace("</robot>", "</u:robot>")
+    assert is_well_formed(text)
+    assert _joints(_parse(tmp_path, text)) == _joints(_parse(tmp_path, IIWA14))
