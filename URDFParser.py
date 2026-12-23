@@ -74,6 +74,7 @@ class URDFParser:
             )
             self.check_link_names()
             self.check_joint_links()
+            self.check_loops()
             # collect links
             self.parse_links()
             # collect joints
@@ -142,6 +143,24 @@ class URDFParser:
                 if link not in links:
                     raise ValueError(f"joint '{name}' names the {role} link '{link}', "
                                      "which the file does not declare")
+
+    def check_loops(self):
+        above = {}  # link -> (its joint, its parent link)
+        for name, parent, child in self._declared_joints():
+            if child in above:
+                raise ValueError(f"link '{child}' is the child of joint '{above[child][0]}' and of "
+                                 f"joint '{name}'; a link has one parent joint, and kinematic "
+                                 "loops are not supported")
+            above[child] = (name, parent)
+        for link in above:
+            joints, at = [], link
+            while at in above and above[at][0] not in joints:
+                joints.append(above[at][0])
+                at = above[at][1]
+            if at == link:
+                raise ValueError("joints " + ", ".join(f"'{name}'" for name in joints) +
+                                 f" form a closed loop through link '{link}'; kinematic loops "
+                                 "are not supported")
 
     def parse_links(self):
         lid = 0

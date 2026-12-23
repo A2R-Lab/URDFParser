@@ -60,3 +60,24 @@ def test_joint_without_parent_or_child(tmp_path, missing):
 def test_duplicate_link_name(tmp_path):
     refused(tmp_path, "link name 'l2' is declared 2 times",
             *ARM, joint("j2", "l1", "l2"), link("l2"))
+
+
+def test_link_with_two_parents(tmp_path):
+    refused(tmp_path, "link 'l2' is the child of joint 'j2' and of joint 'j3'",
+            *ARM, joint("j2", "l1", "l2"), joint("j3", "base", "l2"))
+
+
+def test_closed_loop(tmp_path):
+    refused(tmp_path, "joints 'j1', 'j2' form a closed loop through link 'l1'", link("base"),
+            link("l1"), link("l2"), joint("j1", "l2", "l1"), joint("j2", "l1", "l2"))
+
+
+def test_loop_below_a_link_is_named_without_the_links_that_hang_from_it(tmp_path):
+    refused(tmp_path, "joints 'j2', 'j3' form a closed loop through link 'l2'",
+            link("base"), link("l1"), link("l2"), link("l3"),
+            joint("j1", "l2", "l1"), joint("j2", "l3", "l2"), joint("j3", "l2", "l3"))
+
+
+def test_joint_from_a_link_to_itself(tmp_path):
+    refused(tmp_path, "joints 'j2' form a closed loop through link 'l2'",
+            *ARM, joint("j2", "l2", "l2"))
