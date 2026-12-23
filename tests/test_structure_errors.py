@@ -55,3 +55,8 @@ def test_joint_without_parent_or_child(tmp_path, missing):
     broken = whole.replace(f'<{missing} link="{"l1" if missing == "parent" else "l2"}"/>', "")
     assert broken != whole
     refused(tmp_path, f"joint 'j2' has no <{missing} link=\"...\"/>", *ARM, broken)
+
+
+def test_duplicate_link_name(tmp_path):
+    refused(tmp_path, "link name 'l2' is declared 2 times",
+            *ARM, joint("j2", "l1", "l2"), link("l2"))

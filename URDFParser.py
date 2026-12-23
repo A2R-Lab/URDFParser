@@ -72,6 +72,7 @@ class URDFParser:
                 using_quaternion,
                 planar_base = bool(planar_base),
             )
+            self.check_link_names()
             self.check_joint_links()
             # collect links
             self.parse_links()
@@ -126,6 +127,13 @@ class URDFParser:
                     raise ValueError(f"joint '{joint.get('name')}' has no <{role} link=\"...\"/>")
             joints.append((joint.get("name"), ends[0]["link"], ends[1]["link"]))
         return joints
+
+    def check_link_names(self):
+        links = self._declared_links()
+        for name in links:
+            if links.count(name) > 1:
+                raise ValueError(f"link name '{name}' is declared {links.count(name)} times; "
+                                 "every link needs its own name")
 
     def check_joint_links(self):
         links = set(self._declared_links())
