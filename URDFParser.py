@@ -72,6 +72,7 @@ class URDFParser:
                 using_quaternion,
                 planar_base = bool(planar_base),
             )
+            self.check_joint_links()
             # collect links
             self.parse_links()
             # collect joints
@@ -108,6 +109,31 @@ class URDFParser:
             return [float(value) for value in string_arr]
         except Exception as exc:
             raise ValueError(f"Could not parse numeric values from {string_arr!r}") from exc
+
+    # The checks below read the file's own elements, so a message names what the
+    # user wrote. parse() adds the file name to the ValueError.
+
+    def _declared_links(self):
+        return [link["name"] for link in self.soup.find_all("link", recursive=False)]
+
+    def _declared_joints(self):
+        """(joint, parent link, child link) names in file order."""
+        joints = []
+        for joint in self.soup.find_all("joint", recursive=False):
+            ends = [joint.find(role) for role in ("parent", "child")]
+            for role, end in zip(("parent", "child"), ends):
+                if end is None or not end.has_attr("link"):
+                    raise ValueError(f"joint '{joint.get('name')}' has no <{role} link=\"...\"/>")
+            joints.append((joint.get("name"), ends[0]["link"], ends[1]["link"]))
+        return joints
+
+    def check_joint_links(self):
+        links = set(self._declared_links())
+        for name, parent, child in self._declared_joints():
+            for role, link in (("parent", parent), ("child", child)):
+                if link not in links:
+                    raise ValueError(f"joint '{name}' names the {role} link '{link}', "
+                                     "which the file does not declare")
 
     def parse_links(self):
         lid = 0
