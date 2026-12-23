@@ -11,7 +11,8 @@ from xml.parsers import expat
 
 from .errors import URDFParseError
 
-_COMMENT = re.compile(r"<!--(.*?)-->", re.DOTALL)
+# CDATA sections and processing instructions come first: "<!--" inside them opens no comment.
+_COMMENT = re.compile(r"<!\[CDATA\[.*?\]\]>|<\?.*?\?>|<!--(?P<body>.*?)-->", re.DOTALL)
 _BLANK_BEFORE_DECLARATION = re.compile(r"\ufeff?[ \t\r\n]+(?=<\?xml\s)")
 
 
@@ -43,8 +44,11 @@ def check_well_formed(text, filename):
         comment = _comment_at(body, line, column)
         if comment:
             first = 1 + skipped.count("\n") + body.count("\n", 0, comment.start())
-            reason = (f"'--' inside the comment that starts on line {first}, which may "
-                      "lack its '-->'")
+            if "<!--" not in comment["body"] and comment["body"].endswith("-"):
+                reason = f"the comment that starts on line {first} ends in '--->'; write ' -->'"
+            else:
+                reason = (f"'--' inside the comment that starts on line {first}, which may "
+                          "lack its '-->'")
         if line == 1:
             column += len(skipped) - (skipped.rfind("\n") + 1)
         line += skipped.count("\n")
@@ -93,8 +97,8 @@ class _Broken(Exception):
 
 
 def _without_double_hyphens(comment):
-    body = comment.group(1)
-    if "<!--" in body or body.endswith("-"):
+    body = comment["body"]
+    if body is None or "<!--" in body or body.endswith("-"):
         return comment.group(0)
     return "<!--" + body.replace("-", " ") + "-->"
 
@@ -102,7 +106,7 @@ def _without_double_hyphens(comment):
 def _comment_at(text, line, column):
     """The comment that covers a place in the text, or None."""
     at = sum(len(row) + 1 for row in text.split("\n")[:line - 1]) + column - 1
-    return next((c for c in _COMMENT.finditer(text) if c.start() < at < c.end()), None)
+    return next((c for c in _COMMENT.finditer(text) if c["body"] is not None and c.start() < at < c.end()), None)
 
 
 def _read(text):

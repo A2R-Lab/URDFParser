@@ -102,7 +102,7 @@ def test_fixture_with_double_hyphens_still_loads():
     pytest.param("<!-- shoulder --->", id="comment ends in three hyphens"),
 ])
 def test_comment_that_can_hide_elements_is_refused(tmp_path, extra):
-    with pytest.raises(URDFParseError, match="'--' inside the comment that starts on line 46,"):
+    with pytest.raises(URDFParseError, match="the comment that starts on line 46 ends|'--' inside the comment that starts on line 46,"):
         _parse(tmp_path, _with(extra))
 
 
@@ -146,3 +146,23 @@ def test_attribute_replaced_by_one_with_an_undeclared_prefix(tmp_path):
     assert text != IIWA14 and is_well_formed(text)
     with pytest.raises(URDFParseError, match="was not read as it is written, from the <parent> on line"):
         _parse(tmp_path, text)
+
+
+@pytest.mark.parametrize("opener", ["<gazebo><![CDATA[<!--]]></gazebo>", "<?note <!--?>"])
+def test_comment_marks_outside_a_comment_do_not_hide_errors(opener):
+    """Not comments, so "--" stays an error between them. The misspelt tag was
+    turned into "<link  name" and passed the strict reader."""
+    text = _with(opener + '<link- name="x"></link><gazebo>--></gazebo>')
+    assert not is_well_formed(text)
+    with pytest.raises(URDFParseError, match="not well-formed XML: line 46, .*mismatched tag, inside the <link->"):
+        check_well_formed(text, "m.urdf")
+
+
+def test_double_hyphen_in_a_comment_after_cdata_is_still_accepted(tmp_path):
+    text = _with("<gazebo><![CDATA[<!-- a <b> ]]></gazebo><!-- c -- d -->")
+    assert len(_joints(_parse(tmp_path, text))) == 7
+
+
+def test_message_for_a_comment_that_ends_in_three_hyphens():
+    with pytest.raises(URDFParseError, match="the comment that starts on line 46 ends in '--->'; write ' -->'"):
+        check_well_formed(_with("<!-- shoulder --->"), "m.urdf")
