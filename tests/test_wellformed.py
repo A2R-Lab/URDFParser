@@ -1,0 +1,106 @@
+"""A model file that is not well-formed XML is refused, never repaired.
+
+The XML reader behind the parser repairs broken files. Before the check, 227 of
+the 791 edits of iiwa14 below that delete one tag, slash or quote or cut the
+file gave an arm with 1 to 6 of its 7 joints and no error.
+"""
+import collections
+import contextlib
+import io
+import re
+import warnings
+from pathlib import Path
+
+import pytest
+
+from URDFParser import URDFParseError, URDFParser
+from URDFParser.wellformed import check_well_formed
+
+from .xml_edits import broken_edits, is_well_formed
+
+FIXTURES = Path(__file__).parent / "fixtures"
+IIWA14 = (FIXTURES / "iiwa14.urdf").read_text()
+PLACE = re.compile(r"m\.urdf' is not well-formed XML: line (\d+), column (\d+): \S")
+
+
+def _parse(tmp_path, text):
+    path = tmp_path / "m.urdf"
+    path.write_text(text)
+    with contextlib.redirect_stdout(io.StringIO()), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return URDFParser().parse(path)
+
+
+def _joints(robot):
+    return [joint.get_name() for joint in robot.get_joints_ordered_by_id()]
+
+
+def _with(extra):
+    """iiwa14 with something put in front of its first joint, on line 46."""
+    at = IIWA14.index("<joint")
+    assert IIWA14[:at].count("\n") == 45
+    return IIWA14[:at] + extra + IIWA14[at:]
+
+
+def test_every_broken_edit_is_refused(tmp_path):
+    counts, wrong = collections.Counter(), []
+    for kind, position, text in broken_edits(IIWA14):
+        counts[kind] += 1
+        try:
+            robot = _parse(tmp_path, text)
+        except URDFParseError as error:
+            place = PLACE.search(str(error))
+            if not place or int(place[1]) > text.count("\n") + 1:
+                wrong.append((kind, position, str(error)))
+        else:
+            wrong.append((kind, position, _joints(robot)))
+    assert wrong == []
+    assert counts == {"closing tag deleted": 82, "slash deleted": 158, "quote deleted": 352,
+                      "file cut short": 199, "comment end deleted": 40}
+
+
+@pytest.mark.parametrize("text, line, column, reason", [
+    ("", 1, 1, "the file is empty"),
+    ("<robot name='a'>\n  <link name='b'/>\n", 3, 1,
+     "the file ends too early, inside the <robot> that starts on line 1"),
+    ("<robot name='a'>\n  <link name='b'>\n</robot>", 3, 3,
+     "mismatched tag, inside the <link> that starts on line 2"),
+    ("<robot name='a'>\n  <link name='b' name='c'/></robot>", 2, 18, "duplicate attribute"),
+    ("\n\n<?xml version='1.0'?><robot name='a'></link></robot>", 3, 40, "mismatched tag"),
+    ("  <?xml version='1.0'?><robot name='a'></link></robot>", 1, 42, "mismatched tag"),
+    ("<robot name='\u00e9'></link></robot>", 1, 19, "mismatched tag"),
+])
+def test_message_gives_place_and_reason(text, line, column, reason):
+    with pytest.raises(URDFParseError) as error:
+        check_well_formed(text, "dir/m.urdf")
+    assert (f"URDF 'dir/m.urdf' is not well-formed XML: line {line}, column {column}: "
+            f"{reason}") in str(error.value)
+    assert error.value.__cause__ is not None
+
+
+@pytest.mark.parametrize("text", [
+    pytest.param(_with("<gazebo><sensor:camera name='rgb'/></gazebo>"), id="undeclared element prefix"),
+    pytest.param(_with("<gazebo tool:convex='true'/>"), id="undeclared attribute prefix"),
+    pytest.param("\n \n" + IIWA14, id="blank lines before the declaration"),
+    pytest.param("\ufeff\n" + IIWA14, id="byte order mark before the declaration"),
+    pytest.param(_with("<!-- a -- b --- c -->"), id="double hyphen in a comment"),
+    pytest.param(_with("<!---- a -->"), id="double hyphen at the start of a comment"),
+])
+def test_accepted_deviations_lose_nothing(tmp_path, text):
+    assert _joints(_parse(tmp_path, text)) == [f"iiwa_joint_{k}" for k in range(1, 8)]
+
+
+def test_fixture_with_double_hyphens_still_loads():
+    text = (FIXTURES / "skew_planar_arm.urdf").read_text()
+    assert not is_well_formed(text)
+    check_well_formed(text, "skew_planar_arm.urdf")
+
+
+@pytest.mark.parametrize("extra", [
+    pytest.param("<!-- shoulder ", id="comment never closed"),
+    pytest.param("<!-- shoulder -- >", id="comment closed wrongly"),
+    pytest.param("<!-- shoulder --->", id="comment ends in three hyphens"),
+])
+def test_comment_that_can_hide_elements_is_refused(tmp_path, extra):
+    with pytest.raises(URDFParseError, match="'--' inside the comment that starts on line 46,"):
+        _parse(tmp_path, _with(extra))

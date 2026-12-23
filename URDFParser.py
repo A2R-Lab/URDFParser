@@ -7,6 +7,7 @@ from .Robot import Robot
 from .Link import Link
 from .Joint import Joint, Fixed_Joint
 from .errors import MimicResolutionError, URDFParseError
+from .wellformed import check_well_formed
 
 class URDFParser:
     def __init__(self):
@@ -52,7 +53,10 @@ class URDFParser:
         try:
             # parse the file
             with open(filename, "r") as urdf_file:
-                self.soup = BeautifulSoup(urdf_file.read(), "xml").find("robot")
+                text = urdf_file.read()
+            # BeautifulSoup repairs broken XML and may drop joints doing it
+            check_well_formed(text, filename)
+            self.soup = BeautifulSoup(text, "xml").find("robot")
             if self.soup is None:
                 raise URDFParseError(f"URDF '{filename}' has no <robot> element")
             # set up the robot object
