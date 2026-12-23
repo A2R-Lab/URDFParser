@@ -265,7 +265,11 @@ class URDFParser:
                 curr_joint.set_origin_rpy(joint_rpy)
             # set joint type and axis of motion for joints if applicable
             raw_axis = raw_joint.find("axis")
-            if raw_axis is None:
+            if raw_axis is None or not raw_axis.has_attr("xyz"):
+                if raw_joint["type"] in ("revolute", "continuous", "prismatic", "helical", "screw"):
+                    raise ValueError(
+                        f"joint '{raw_joint['name']}' ({raw_joint['type']}) has no <axis xyz=\"...\"/>; "
+                        "write the axis out (the URDF default is xyz=\"1 0 0\")")
                 curr_joint.set_type(raw_joint["type"])
             else:
                 # HELICAL/SCREW (extension): URDF has no native helical type, so

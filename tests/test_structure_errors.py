@@ -100,3 +100,15 @@ def test_joint_written_inside_a_link_leaves_its_child_as_a_second_root(tmp_path)
 
 def test_no_links(tmp_path):
     refused(tmp_path, "the robot declares no <link>")
+
+
+@pytest.mark.parametrize("axis", ["", "<axis/>"])
+@pytest.mark.parametrize("jtype", ["revolute", "continuous", "prismatic", "helical", "screw"])
+def test_moving_joint_without_an_axis(tmp_path, jtype, axis):
+    refused(tmp_path, f"joint 'j2' ({jtype}) has no <axis xyz=\"...\"/>",
+            *ARM, joint("j2", "l1", "l2", jtype, axis))
+
+
+@pytest.mark.parametrize("jtype", ["fixed", "spherical", "planar", "translation"])
+def test_joint_that_needs_no_axis_loads_without_one(tmp_path, jtype):
+    assert parse(tmp_path, *ARM, joint("j2", "l1", "l2", jtype, ""))
