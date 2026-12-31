@@ -7,6 +7,7 @@ from .Robot import Robot
 from .Link import Link
 from .Joint import Joint, Fixed_Joint
 from .errors import MimicResolutionError, URDFParseError
+from .wellformed import check_complete, check_well_formed
 
 class URDFParser:
     def __init__(self):
@@ -52,9 +53,14 @@ class URDFParser:
         try:
             # parse the file
             with open(filename, "r") as urdf_file:
-                self.soup = BeautifulSoup(urdf_file.read(), "xml").find("robot")
+                text = urdf_file.read()
+            # BeautifulSoup repairs broken XML and may drop joints doing it
+            elements = check_well_formed(text, filename)
+            document = BeautifulSoup(text, "xml")
+            self.soup = document.find("robot")
             if self.soup is None:
                 raise URDFParseError(f"URDF '{filename}' has no <robot> element")
+            check_complete(elements, document, filename)
             # set up the robot object
             self.robot = Robot(
                 self.soup["name"],
@@ -62,6 +68,10 @@ class URDFParser:
                 using_quaternion,
                 planar_base = bool(planar_base),
             )
+            self.check_link_names()
+            self.check_joint_links()
+            self.check_loops()
+            self.check_root()
             # collect links
             self.parse_links()
             # collect joints
@@ -98,6 +108,69 @@ class URDFParser:
             return [float(value) for value in string_arr]
         except Exception as exc:
             raise ValueError(f"Could not parse numeric values from {string_arr!r}") from exc
+
+    # The checks below read the file's own elements, so a message names what the
+    # user wrote. parse() adds the file name to the ValueError.
+
+    def _declared_links(self):
+        return [link["name"] for link in self.soup.find_all("link", recursive=False)]
+
+    def _declared_joints(self):
+        """(joint, parent link, child link) names in file order."""
+        joints = []
+        for joint in self.soup.find_all("joint", recursive=False):
+            ends = [joint.find(role) for role in ("parent", "child")]
+            for role, end in zip(("parent", "child"), ends):
+                if end is None or not end.has_attr("link"):
+                    raise ValueError(f"joint '{joint.get('name')}' has no <{role} link=\"...\"/>")
+            joints.append((joint.get("name"), ends[0]["link"], ends[1]["link"]))
+        return joints
+
+    def check_link_names(self):
+        links = self._declared_links()
+        for name in links:
+            if links.count(name) > 1:
+                raise ValueError(f"link name '{name}' is declared {links.count(name)} times; "
+                                 "every link needs its own name")
+
+    def check_joint_links(self):
+        links = set(self._declared_links())
+        for name, parent, child in self._declared_joints():
+            for role, link in (("parent", parent), ("child", child)):
+                if link not in links:
+                    raise ValueError(f"joint '{name}' names the {role} link '{link}', "
+                                     "which the file does not declare")
+
+    def check_loops(self):
+        above = {}  # link -> (its joint, its parent link)
+        for name, parent, child in self._declared_joints():
+            if child in above:
+                raise ValueError(f"link '{child}' is the child of joint '{above[child][0]}' and of "
+                                 f"joint '{name}'; a link has one parent joint, and kinematic "
+                                 "loops are not supported")
+            above[child] = (name, parent)
+        for link in above:
+            joints, at = [], link
+            while at in above and above[at][0] not in joints:
+                joints.append(above[at][0])
+                at = above[at][1]
+            if at == link:
+                raise ValueError("joints " + ", ".join(f"'{name}'" for name in joints) +
+                                 f" form a closed loop through link '{link}'; kinematic loops "
+                                 "are not supported")
+
+    def check_root(self):
+        links = self._declared_links()
+        if not links:
+            raise ValueError("the robot declares no <link>")
+        children = {child for _, _, child in self._declared_joints()}
+        roots = [link for link in links if link not in children]
+        if len(roots) > 1:
+            named = ", ".join(f"'{link}'" for link in roots[:6])
+            if len(roots) > 6:
+                named += f" and {len(roots) - 6} more"
+            raise ValueError(f"no joint has {named} as its child link, but a robot has exactly one root link; "
+                             "connect the others with a fixed joint or remove them")
 
     def parse_links(self):
         lid = 0
@@ -188,7 +261,11 @@ class URDFParser:
                 curr_joint.set_origin_rpy(joint_rpy)
             # set joint type and axis of motion for joints if applicable
             raw_axis = raw_joint.find("axis")
-            if raw_axis is None:
+            if raw_axis is None or not raw_axis.has_attr("xyz"):
+                if raw_joint["type"] in ("revolute", "continuous", "prismatic", "helical", "screw"):
+                    raise ValueError(
+                        f"joint '{raw_joint['name']}' ({raw_joint['type']}) has no <axis xyz=\"...\"/>; "
+                        "the URDF default of 1 0 0 is not applied, write the axis explicitly")
                 curr_joint.set_type(raw_joint["type"])
             else:
                 # HELICAL/SCREW (extension): URDF has no native helical type, so
