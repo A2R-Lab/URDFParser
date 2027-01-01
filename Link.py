@@ -80,9 +80,11 @@ class Link:
         topLeft = I_link + mccT
         top = np.hstack((topLeft,mc))
         bottom = np.hstack((mc.transpose(),self.mass*np.eye(3)))
-        self.spatial_ineratia = np.vstack((top,bottom)).astype(float)
-        # remove numerical noise (e.g., URDF's often specify angles as 3.14 or 3.14159 but that isn't exactly PI)
-        self.spatial_ineratia[np.isclose(self.spatial_ineratia, np.zeros((6,6)), 1e-10, 1e-10)] = 0
+        # Keep every entry as computed. No magnitude is too small to be real (a
+        # 1 mg fingertip has 2e-12 kg m^2), and the rounding noise a rotated
+        # inertial origin leaves is ~1e-16 of the link's own tensor, harmless to
+        # the dense products that read it. Adding 0.0 only turns -0.0 into 0.0.
+        self.spatial_ineratia = np.vstack((top,bottom)).astype(float) + 0.0
 
     def get_spatial_inertia(self):
         return self.spatial_ineratia

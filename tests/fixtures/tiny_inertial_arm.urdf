@@ -1,0 +1,56 @@
+<?xml version="1.0"?>
+<!-- Very small but physically valid inertials. "bead" is a whole moving link of
+     1 mg; "fingertip" is folded into a small link through a fixed joint (the
+     h2_plus hand does this ten times); "forearm" is an ordinary link whose
+     inertial frame is a quarter turn away, so rotating its diagonal tensor
+     leaves rounding noise off the diagonal. Oracle: pinocchio. -->
+<robot name="tiny_inertial_arm">
+  <link name="base_link"/>
+  <joint name="elbow" type="revolute">
+    <parent link="base_link"/><child link="forearm"/>
+    <origin xyz="0 0 0.1" rpy="0 0 0"/><axis xyz="0 1 0"/>
+    <limit lower="-3" upper="3" effort="10" velocity="2"/>
+  </joint>
+  <link name="forearm">
+    <inertial>
+      <origin xyz="0 0 0.1" rpy="1.5707963267948966 0 0"/>
+      <mass value="0.5"/>
+      <inertia ixx="0.001" ixy="0" ixz="0" iyy="0.002" iyz="0" izz="0.0025"/>
+    </inertial>
+  </link>
+  <joint name="knuckle" type="revolute">
+    <parent link="forearm"/><child link="finger"/>
+    <origin xyz="0 0 0.2" rpy="0 0 0"/><axis xyz="1 0 0"/>
+    <limit lower="-3" upper="3" effort="10" velocity="2"/>
+  </joint>
+  <link name="finger">
+    <inertial>
+      <origin xyz="0 0 0.002" rpy="0 0 0"/>
+      <mass value="0.0001"/>
+      <inertia ixx="0.000000001" ixy="0" ixz="0" iyy="0.000000001" iyz="0" izz="0.0000000005"/>
+    </inertial>
+  </link>
+  <joint name="fingertip-mount" type="fixed">
+    <parent link="finger"/><child link="fingertip"/>
+    <origin xyz="0 0 0.004" rpy="0 0 0"/>
+  </joint>
+  <link name="fingertip">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0.000001"/>
+      <inertia ixx="2e-12" ixy="0" ixz="0" iyy="2e-12" iyz="0" izz="2e-12"/>
+    </inertial>
+  </link>
+  <joint name="bead-pivot" type="revolute">
+    <parent link="finger"/><child link="bead"/>
+    <origin xyz="0 0 0.005" rpy="0 0 0"/><axis xyz="0 0 1"/>
+    <limit lower="-3" upper="3" effort="10" velocity="2"/>
+  </joint>
+  <link name="bead">
+    <inertial>
+      <origin xyz="0.00005 -0.00002 0.00003" rpy="0 0 0"/>
+      <mass value="0.000001"/>
+      <inertia ixx="2e-12" ixy="3e-13" ixz="-2e-13" iyy="3e-12" iyz="1e-13" izz="4e-12"/>
+    </inertial>
+  </link>
+</robot>
