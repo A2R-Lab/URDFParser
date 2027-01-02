@@ -80,9 +80,11 @@ class Link:
         topLeft = I_link + mccT
         top = np.hstack((topLeft,mc))
         bottom = np.hstack((mc.transpose(),self.mass*np.eye(3)))
-        self.spatial_ineratia = np.vstack((top,bottom)).astype(float)
-        # remove numerical noise (e.g., URDF's often specify angles as 3.14 or 3.14159 but that isn't exactly PI)
-        self.spatial_ineratia[np.isclose(self.spatial_ineratia, np.zeros((6,6)), 1e-10, 1e-10)] = 0
+        # Keep every entry as computed. No magnitude is too small to be real (a
+        # 1 mg fingertip has 2e-12 kg m^2), and the rounding noise a rotated
+        # inertial origin leaves is ~1e-16 of the link's own tensor, harmless to
+        # the dense products that read it. Adding 0.0 only turns -0.0 into 0.0.
+        self.spatial_ineratia = np.vstack((top,bottom)).astype(float) + 0.0
 
     def get_spatial_inertia(self):
         return self.spatial_ineratia
@@ -137,20 +139,23 @@ class Link:
         return self.is_dummy
 
     def has_degenerate_inertial(self):
-        """Structurally-degenerate <inertial>: zero/negative mass, or an inertia
-        tensor that is not symmetric-positive-definite (zero, negative, or with
-        an off-diagonal that breaks PD). Such a link cannot carry dynamics for a
+        """Structurally-degenerate <inertial>: zero/negative mass, a non-finite
+        value, or an inertia tensor that is not symmetric-positive-definite (zero,
+        negative, or with an off-diagonal that breaks PD), whatever its size.
+        Such a link cannot carry dynamics for a
         real moving body (e.g. rizon4's zero-inertia links). Returns False for an
         intentionally-massless dummy/world link (those are flagged is_dummy)."""
         if self.is_dummy:
             return False
         if self.mass is None or self.inertia is None:
             return True
+        M = self.inertia.to_matrix().astype(float)
+        if not (np.isfinite(self.mass) and np.isfinite(M).all()):
+            return True
         if self.mass <= 0:
             return True
-        M = self.inertia.to_matrix().astype(float)
-        if np.allclose(M, 0.0):
-            return True
+        # No size threshold: a 1 mg link is as valid as a 1 kg one, and the
+        # zero tensor fails the test below (its smallest eigenvalue is 0).
         # symmetric (it is by construction) positive-definite check
         try:
             eigvals = np.linalg.eigvalsh(M)
